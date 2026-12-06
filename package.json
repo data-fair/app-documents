@@ -32,7 +32,7 @@
     "ofetch": "^1.5.1",
     "reconnecting-websocket": "^4.4.0",
     "vue": "^3.5.42",
-    "vue-i18n": "^11.4.10",
+    "vue-i18n": "^11.4.26",
     "vue-router": "^4.6.4",
     "vuetify": "~4.2.6"
   },
