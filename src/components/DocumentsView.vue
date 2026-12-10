@@ -11,7 +11,6 @@ import {
 } from '@mdi/js'
 import reactiveSearchParams from '@data-fair/lib-vue/reactive-search-params-global.js'
 import { useLocaleDayjs } from '@data-fair/lib-vue/locale-dayjs.js'
-import { useAsyncAction } from '@data-fair/lib-vue/async-action.js'
 import { useUiNotif } from '@data-fair/lib-vue/ui-notif.js'
 import { formatBytes } from '@data-fair/lib-utils/format/bytes.js'
 import { formatFieldValue } from '@data-fair/lib-utils/format/field.js'
@@ -123,7 +122,7 @@ const breadcrumbs = computed(() => segments.value.map((segment, i) => {
 }))
 
 // one menu at a time, shared by every row and anchored on the button that opened it, which gets the focus back
-type Dialog = { type: 'folder' | 'upload' | 'edit' | 'delete' | 'history', row?: Row }
+type Dialog = { type: 'folder' | 'upload' | 'edit' | 'delete' | 'history', row?: Row, files?: File[] }
 const dialog = ref<Dialog | null>(null)
 const opener = ref<HTMLElement | null>(null)
 const dialogKey = ref(0)
@@ -161,9 +160,8 @@ function onDragEnter (e: DragEvent) {
 function onDragLeave (e: DragEvent) {
   if (hasFiles(e)) dragDepth.value = Math.max(0, dragDepth.value - 1)
 }
-const { execute: upload } = useAsyncAction(async (files: File[]) => {
-  await documents.uploadFiles(files)
-}, { error: t('uploadError') })
+// dropped files go through the import menu, for its duplicate check and its metadata
+const importButton = ref<{ $el: HTMLElement } | null>(null)
 function onDrop (e: DragEvent) {
   dragDepth.value = 0
   const transfer = e.dataTransfer
@@ -172,7 +170,7 @@ function onDrop (e: DragEvent) {
   const files = [...transfer.items].map(item => item.webkitGetAsEntry?.()).some(entry => entry?.isDirectory)
     ? null
     : [...transfer.files]
-  if (files) upload(files)
+  if (files) openDialog({ type: 'upload', files }, importButton.value?.$el ?? null)
   else sendUiNotif({ type: 'error', msg: t('noFolderDrop') })
 }
 </script>
@@ -229,6 +227,7 @@ function onDrop (e: DragEvent) {
       <template v-if="!thumbnail">
         <v-btn
           v-if="xs"
+          ref="importButton"
           v-tooltip:bottom="t('import')"
           :icon="mdiFilePlusOutline"
           :aria-label="t('import')"
@@ -239,6 +238,7 @@ function onDrop (e: DragEvent) {
         />
         <v-btn
           v-else
+          ref="importButton"
           :prepend-icon="mdiFilePlusOutline"
           height="40"
           color="primary"
@@ -495,6 +495,7 @@ function onDrop (e: DragEvent) {
     <upload-menu
       v-if="dialog?.type === 'upload'"
       :key="dialogKey"
+      :files="dialog.files"
       :target="opener"
       @close="closeDialog"
     />
@@ -552,7 +553,6 @@ fr:
   truncated: Seuls les {count} premiers éléments sont affichés.
   uploading: Envoi de {count} fichier(s)
   processing: Traitement en cours
-  uploadError: Erreur lors de l'envoi des fichiers
   dropHere: Déposer les fichiers dans {folder}
   noFolderDrop: Le dépôt de dossiers n'est pas pris en charge, déposez les fichiers qu'ils contiennent.
 en:
@@ -584,7 +584,6 @@ en:
   truncated: Only the first {count} items are shown.
   uploading: Uploading {count} file(s)
   processing: Processing
-  uploadError: Error while uploading the files
   dropHere: Drop the files into {folder}
   noFolderDrop: Dropping folders is not supported, drop the files they contain.
 </i18n>

@@ -218,14 +218,10 @@ export function createDocuments (datasetInfo: () => GedDatasetInfo | null, sort:
       .finally(() => { uploads.delete(id) })
   }
 
-  async function uploadFile (file: File, options: { name?: string, metadata?: Record<string, unknown>, replace?: boolean } = {}) {
+  async function uploadFile (file: File, options: { name?: string, metadata?: Record<string, unknown> } = {}) {
     const folder = path.value
     const name = options.name?.trim() || file.name
-    const existing = await findFile(folder, name)
-    if (existing) {
-      if (!options.replace) throw new DuplicateError(name)
-      return await replaceFile(existing, file, { metadata: options.metadata })
-    }
+    if (await findFile(folder, name)) throw new DuplicateError(name)
     const form = new FormData()
     form.append('attachment', file)
     const now = new Date().toISOString()
@@ -241,12 +237,6 @@ export function createDocuments (datasetInfo: () => GedDatasetInfo | null, sort:
     }, schemaKeys.value)
     await track(file.name, file.size, onProgress => postForm(`${datasetUrl.value}/lines`, form, onProgress))
     refresh()
-  }
-
-  async function uploadFiles (files: File[]) {
-    const results = await Promise.allSettled(files.map(file => uploadFile(file, { replace: true })))
-    const failed = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[]
-    if (failed.length) throw failed[0].reason
   }
 
   async function replaceFile (line: DocumentLine, file: File, options: { name?: string, metadata?: Record<string, unknown> } = {}) {
@@ -309,7 +299,6 @@ export function createDocuments (datasetInfo: () => GedDatasetInfo | null, sort:
     openFolder,
     createFolder,
     uploadFile,
-    uploadFiles,
     replaceFile,
     patchLine,
     deleteFile,

@@ -12,6 +12,8 @@ async function dropFiles (page: Page, files: { name: string, content?: string, t
     const target = document.querySelector('.v-data-table')!
     for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }))
   }, files)
+  // dropped files open the import menu prefilled with them
+  await page.locator('.v-overlay--active').getByRole('button', { name: 'Importer', exact: true }).click()
 }
 
 async function dialogSubmit (page: Page, label: string) {
@@ -116,15 +118,15 @@ test('replaces a file: name, counter, download and version history', async ({ ge
   await expect(row(page, 'Compte rendu').getByRole('button', { name: 'Historique de Compte rendu' })).toBeFocused()
 })
 
-test('an upload with the same name creates a version and keeps the metadata, the import refuses the duplicate', async ({ ged }) => {
+test('the drop and the import refuse a duplicate name', async ({ ged }) => {
   const { page, lines } = ged
   await page.goto('/')
   await expect(row(page, 'rapport.pdf')).toBeVisible()
+  const attachmentPath = (lines.find(l => l._id === 'file1') as MockLine).attachmentPath
   await dropFiles(page, [{ name: 'rapport.pdf', content: 'version 2' }])
-  await expect(row(page, 'rapport.pdf').locator('td').nth(2)).toHaveText('1')
-  const line = lines.find(l => l._id === 'file1') as MockLine
-  expect(line.auteur).toBe('Durand')
-  expect(line.attachmentPath).toMatch(/rapport\.pdf$/)
+  await expect(page.locator('.v-overlay--active .v-alert')).toContainText('existe déjà dans ce dossier')
+  expect((lines.find(l => l._id === 'file1') as MockLine).attachmentPath).toBe(attachmentPath)
+  await page.locator('.v-overlay--active').getByRole('button', { name: 'Annuler', exact: true }).click()
 
   await page.getByRole('button', { name: 'Importer', exact: true }).click()
   await page.locator('.v-overlay--active input[type=file]').setInputFiles({ name: 'rapport.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') })

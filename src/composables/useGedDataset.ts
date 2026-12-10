@@ -99,7 +99,8 @@ export function useGedDataset () {
         const href = (config.dataset.value as { href?: string } | undefined)?.href
         if (href) datasetInfo.value = await loadInfo(href)
       }
-      await syncSchema()
+      // a reader cannot patch the schema (403): browsing goes on, values of a missing column are dropped on write
+      await syncSchema().catch(() => {})
     } catch (e) {
       provisionError.value = e instanceof Error ? e.message : String(e)
     } finally {

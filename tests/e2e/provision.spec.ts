@@ -3,7 +3,7 @@ import { test, expect, mockApplication, mockSite } from './fixtures'
 
 const created = { id: 'ged-auto', href: '/data-fair/api/v1/datasets/ged-auto', title: 'GED test - GED' }
 
-async function mockDatasets (page: Page, options: { existing?: { id: string, href: string, title: string }, postStatus?: number } = {}) {
+async function mockDatasets (page: Page, options: { existing?: { id: string, href: string, title: string }, postStatus?: number, patchStatus?: number } = {}) {
   const calls = { post: null as any, patch: null as any }
   await page.route('**/data-fair/api/v1/datasets?**', route => route.fulfill({ json: { results: options.existing ? [options.existing] : [] } }))
   await page.route('**/data-fair/api/v1/datasets', (route) => {
@@ -14,6 +14,7 @@ async function mockDatasets (page: Page, options: { existing?: { id: string, hre
   await page.route('**/data-fair/api/v1/datasets/*', (route) => {
     if (route.request().method() === 'PATCH') {
       calls.patch = route.request().postDataJSON()
+      if (options.patchStatus) return route.fulfill({ status: options.patchStatus, body: 'Permission refusée' })
       return route.fulfill({ json: {} })
     }
     return route.fulfill({ json: { schema: [{ key: 'path' }, { key: 'nom' }], rest: { history: true } } })
@@ -55,6 +56,18 @@ test.describe('provisioning failure', () => {
     await page.goto('/')
     await expect(page.getByText('Impossible d\'ouvrir la GED')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  })
+})
+
+test.describe('schema sync refused', () => {
+  test.use({ expectedConsole: ['status of 403'] })
+  test('a reader browses the documents anyway', async ({ page }) => {
+    await mockSite(page)
+    const calls = await mockDatasets(page, { existing: created, patchStatus: 403 })
+    await mockApplication(page, { metadata: [{ key: 'auteur', title: 'Auteur', type: 'string' }] })
+    await page.goto('/')
+    await expect(page.getByText('Ce dossier est vide.')).toBeVisible()
+    expect(calls.patch).not.toBeNull()
   })
 })
 

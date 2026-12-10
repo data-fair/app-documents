@@ -7,12 +7,12 @@ import { DuplicateError, useDocuments } from '@/composables/documents'
 import ActionMenu from './ActionMenu.vue'
 import MetadataFields from './MetadataFields.vue'
 
-defineProps<{ target?: HTMLElement | null }>()
+const props = defineProps<{ target?: HTMLElement | null, files?: File[] }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
 const documents = useDocuments()
-const files = ref<File[]>([])
+const files = ref<File[]>(props.files ?? [])
 const name = ref('')
 const metadata = ref<Record<string, unknown>>({})
 const form = ref<{ validate: () => Promise<{ valid: boolean }> } | null>(null)
