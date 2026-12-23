@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, mockApplication, mockSite } from './fixtures'
+import { test, expect, collectReports, mockApplication, mockSite } from './fixtures'
 
 const created = { id: 'ged-auto', href: '/data-fair/api/v1/datasets/ged-auto', title: 'GED test - GED' }
 
@@ -49,13 +49,15 @@ test('reuses the existing application fragment', async ({ page }) => {
 
 test.describe('provisioning failure', () => {
   test.use({ expectedConsole: ['status of 403'] })
-  test('displays the error and offers to retry', async ({ page }) => {
+  test('displays the error and offers to retry, without a report', async ({ page }) => {
+    const reports = collectReports(page)
     await mockSite(page)
     await mockDatasets(page, { postStatus: 403 })
     await mockApplication(page, {})
     await page.goto('/')
     await expect(page.getByText('Impossible d\'ouvrir la GED')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+    expect(reports).toEqual([])
   })
 })
 
@@ -72,9 +74,45 @@ test.describe('schema sync refused', () => {
 })
 
 test('reports a chosen dataset that lacks the GED columns', async ({ page }) => {
+  const reports = collectReports(page)
   await mockSite(page)
   await page.route('**/data-fair/api/v1/datasets/autre**', route => route.fulfill({ json: { schema: [{ key: 'titre' }], rest: {} } }))
   await mockApplication(page, { datasets: [{ id: 'autre', href: '/data-fair/api/v1/datasets/autre' }] })
   await page.goto('/')
-  await expect(page.getByText('n\'a pas les colonnes de la GED')).toBeVisible()
+  await expect(page.locator('.v-empty-state__text')).toContainText('n\'a pas les colonnes de la GED')
+  await expect.poll(() => reports.length).toBe(1)
+  expect(reports[0]).toMatch(/^Configuration incomplète\. Le jeu de données choisi n'a pas les colonnes de la GED/)
+})
+
+test('reports a metadata key the application keeps for itself', async ({ page }) => {
+  const reports = collectReports(page)
+  await mockSite(page)
+  await mockApplication(page, { metadata: [{ key: 'path', title: 'Chemin', type: 'string' }] })
+  await page.goto('/')
+  await expect.poll(() => reports).toEqual(['Configuration incomplète. La clé de métadonnée « path » est réservée par la GED. Choisissez-en une autre.'])
+  await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+})
+
+test.describe('a chosen dataset that fails', () => {
+  test.use({ expectedConsole: ['status of 404', 'status of 403'] })
+
+  test('reports a deleted dataset', async ({ page }) => {
+    const reports = collectReports(page)
+    await mockSite(page)
+    await page.route('**/data-fair/api/v1/datasets/autre**', route => route.fulfill({ status: 404, body: 'Dataset not found' }))
+    await mockApplication(page, { datasets: [{ id: 'autre', href: '/data-fair/api/v1/datasets/autre' }] })
+    await page.goto('/')
+    await expect(page.locator('.v-empty-state__text')).toHaveText('Le jeu de données de cette visualisation est introuvable.')
+    await expect.poll(() => reports).toEqual(["Cette visualisation ne peut pas s'afficher. Le jeu de données de cette visualisation est introuvable."])
+  })
+
+  test('never reports a dataset the visitor may not read', async ({ page }) => {
+    const reports = collectReports(page)
+    await mockSite(page)
+    await page.route('**/data-fair/api/v1/datasets/autre**', route => route.fulfill({ status: 403, body: 'Permission manquante' }))
+    await mockApplication(page, { datasets: [{ id: 'autre', href: '/data-fair/api/v1/datasets/autre' }] })
+    await page.goto('/')
+    await expect(page.getByText("Le jeu de données de la GED n'est pas accessible.")).toBeVisible()
+    expect(reports).toEqual([])
+  })
 })

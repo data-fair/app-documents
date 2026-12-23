@@ -1,4 +1,4 @@
-import type { GedSchemaField } from '@/assets/ged'
+import type { GedSchemaField, MetadataKeyError } from '@/assets/ged'
 import { ref } from 'vue'
 import { ofetch } from 'ofetch'
 import { buildDatasetSchema, mergeDatasetSchema, metadataKeyError } from '@/assets/ged'
@@ -19,6 +19,8 @@ export interface GedDatasetInfo {
 export function useGedDataset () {
   const config = useConfig()
   const provisionError = ref<string | null>(null)
+  const keyError = ref<MetadataKeyError | null>(null)
+  const datasetNotFound = ref(false)
   const datasetInfo = ref<GedDatasetInfo | null>(null)
   const ready = ref(false)
   let running = false
@@ -55,8 +57,8 @@ export function useGedDataset () {
   async function provision () {
     const application = window.APPLICATION
     if (!application?.id || !application.owner) return
-    const keyError = metadataKeyError(config.metadata.value)
-    if (keyError) throw new Error(keyError)
+    keyError.value = metadataKeyError(config.metadata.value)
+    if (keyError.value) return
     // a failed lookup is an error, not an absence: it must not create a second dataset
     const existing = await ofetch<{ results: DatasetRef[] }>(`${apiBase()}/datasets`, {
       query: { partOf: `application:${application.id}`, select: 'id,href,title', size: 1 }
@@ -88,12 +90,17 @@ export function useGedDataset () {
     }
     running = true
     provisionError.value = null
+    keyError.value = null
+    datasetNotFound.value = false
     datasetInfo.value = null
     ready.value = false
     try {
       const dataset = config.dataset.value as { href?: string } | undefined
       if (dataset?.href) {
-        datasetInfo.value = await loadInfo(dataset.href).catch(() => null)
+        datasetInfo.value = await loadInfo(dataset.href).catch((e) => {
+          datasetNotFound.value = e?.status === 404
+          return null
+        })
       } else {
         await provision()
         const href = (config.dataset.value as { href?: string } | undefined)?.href
@@ -114,7 +121,7 @@ export function useGedDataset () {
   }
 
   // the schema is synced on load only: syncing the draft while a key is typed would add a column per keystroke
-  return { provisionError, datasetInfo, ready, ensureDataset }
+  return { provisionError, keyError, datasetNotFound, datasetInfo, ready, ensureDataset }
 }
 
 export default useGedDataset

@@ -87,11 +87,11 @@ test.describe('mergeDatasetSchema', () => {
 
 test.describe('metadataKeyError', () => {
   test('refuses a reserved key', () => {
-    expect(metadataKeyError([{ key: 'path', title: 'Chemin' }])).toContain('réservée')
+    expect(metadataKeyError([{ key: 'path', title: 'Chemin' }])).toEqual({ code: 'reservedKey', key: 'path' })
   })
 
   test('refuses a duplicate key', () => {
-    expect(metadataKeyError([{ key: 'a', title: 'A' }, { key: 'a', title: 'B' }])).toContain('plusieurs fois')
+    expect(metadataKeyError([{ key: 'a', title: 'A' }, { key: 'a', title: 'B' }])).toEqual({ code: 'duplicateKey', key: 'a' })
   })
 
   test('accepts valid keys', () => {

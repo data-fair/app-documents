@@ -76,13 +76,18 @@ export function buildSearchQuery (q: string, metadata: MetadataField[] = []) {
   }
 }
 
+export interface MetadataKeyError {
+  code: 'reservedKey' | 'duplicateKey'
+  key: string
+}
+
 // metadata keys must stay out of the technical columns
-export function metadataKeyError (metadata: MetadataField[] = []): string | null {
+export function metadataKeyError (metadata: MetadataField[] = []): MetadataKeyError | null {
   const reserved = new Set(TECHNICAL_FIELDS.map(f => f.key))
   const seen = new Set<string>()
   for (const field of metadata) {
-    if (reserved.has(field.key)) return `La clé "${field.key}" est réservée par la GED`
-    if (seen.has(field.key)) return `La clé "${field.key}" est utilisée plusieurs fois`
+    if (reserved.has(field.key)) return { code: 'reservedKey', key: field.key }
+    if (seen.has(field.key)) return { code: 'duplicateKey', key: field.key }
     seen.add(field.key)
   }
   return null

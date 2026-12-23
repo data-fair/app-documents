@@ -209,7 +209,20 @@ export async function mockSite (page: Page, info: unknown = siteInfo) {
   })
 }
 
+/** Messages the application reported to data-fair (POST {href}/error) since the page loaded. */
+export function collectReports (page: Page): string[] {
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url() === `${baseUrl}/app/app0/error`) {
+      reports.push((request.postDataJSON() as { message: string }).message)
+    }
+  })
+  return reports
+}
+
 export async function mockApplication (page: Page, configuration: Record<string, unknown>) {
+  // the application reports what keeps it from rendering, in every mode
+  await page.route(`${baseUrl}/app/app0/error`, route => route.fulfill({ status: 204 }))
   await page.addInitScript((app) => {
     Object.defineProperty(window, 'APPLICATION', { value: app, writable: false, configurable: false })
   }, {
